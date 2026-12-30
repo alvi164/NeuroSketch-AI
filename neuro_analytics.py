@@ -1,26 +1,32 @@
 import json
+import logging
+
 import requests
 import numpy as np
 from scipy.signal import butter, filtfilt, find_peaks
 
+logger = logging.getLogger(__name__)
+
+
 def fetch_patient_sessions():
-    """Queries the local Spring Boot enterprise endpoints to ingest stored diagnostic data."""
+    """Fetch stored drawing sessions from the local Spring Boot backend."""
     url = "http://localhost:8080/api/v1/assessment/sessions"
     try:
-        print("[DATABASE CONNECTED] Pulling patient sessions for feature extraction...")
+        print("[BACKEND] Pulling drawing sessions for feature extraction...")
         response = requests.get(url, timeout=5)
         if response.status_code == 200:
             data = response.json()
-            print(f"[SUCCESS] Retracted {len(data)} session entries from the backend core.")
+            print(f"[SUCCESS] Retrieved {len(data)} session entries from the backend.")
             return data
         print(f"[API ERROR] Status code: {response.status_code}")
         return []
-    except Exception as e:
+    except requests.RequestException as e:
+        logger.warning("Failed connecting to backend server: %s", e)
         print(f"[NETWORK ERROR] Failed connecting to backend server: {e}")
         return []
 
 def lowpass_filter(data, cutoff=15.0, fs=200.0, order=2):
-    """Removes high-frequency hardware digitizer noise to isolate pure physiological motion."""
+    """Low-pass filter that reduces high-frequency digitizer noise in a signal."""
     if len(data) <= 6:  
         return data
     try:
@@ -31,11 +37,19 @@ def lowpass_filter(data, cutoff=15.0, fs=200.0, order=2):
             normal_cutoff = 0.99
         b, a = butter(order, normal_cutoff, btype='low', analog=False)
         return filtfilt(b, a, data, padlen=min(len(data)-1, 3))
-    except Exception:
-        return data  # Fallback gracefully to raw data if filtering fails
+    except (ValueError, TypeError) as e:
+        # Documented fallback: if the filter cannot be applied (for example
+        # an invalid cutoff for the sampling rate), return the raw data so
+        # callers still get a usable series, and log why.
+        logger.warning("Low-pass filter failed (%s); returning raw data.", e)
+        return data
 
 def extract_neurological_features(session):
-    """Analyzes time-series kinematic arrays for biomarker tracking with noise filtering."""
+    """Compute descriptive movement features from one recorded session.
+
+    These are research-prototype summary statistics, not clinical
+    biomarkers and not a diagnosis.
+    """
     session_id = session.get("id")
     patient_id = session.get("patientId")
     raw_json_str = session.get("rawKinematicData")
@@ -45,7 +59,9 @@ def extract_neurological_features(session):
         
     try:
         data_points = json.loads(raw_json_str)
-    except Exception:
+    except (json.JSONDecodeError, TypeError) as e:
+        logger.warning("Skipping session %s: malformed kinematic JSON (%s).",
+                       session_id, e)
         return None
 
     if len(data_points) < 15:
@@ -65,7 +81,7 @@ def extract_neurological_features(session):
     hesitations = np.sum(cleaned_velocities < hesitation_threshold)
     hesitation_ratio = (hesitations / len(cleaned_velocities)) * 100
     
-    # 2. Tremor Frequency Tracking
+    # 2. Oscillation-frequency estimate from velocity-change peaks
     velocity_diffs = np.abs(np.diff(cleaned_velocities))
     peaks, _ = find_peaks(velocity_diffs, prominence=0.001, distance=max(1, int(fs/20)))
     tremor_frequency = len(peaks) / max(0.1, np.sum(dts))
@@ -88,27 +104,25 @@ def extract_neurological_features(session):
 def run_diagnostic_suite():
     sessions = fetch_patient_sessions()
     if not sessions:
-        print("[ANALYTICS FAILURE] No active patient rows found inside the database schema.")
+        print("[ANALYTICS] No drawing sessions found in the backend.")
         return
         
     print("\n" + "="*60)
-    print("      NEUROSKETCH AI - KINEMATIC DIAGNOSTIC METRICS REPORT")
+    print("      NEUROSKETCH AI - DESCRIPTIVE MOVEMENT FEATURES (RESEARCH PROTOTYPE)")
     print("="*60)
     
     for session in sessions:
         report = extract_neurological_features(session)
         if report:
             print(f"\n[Session ID: {report['id']}] - Profile: {report['patient']}")
-            print(f" └── Motor Planning Hesitations: {report['hesitation_percentage']}% of duration")
-            print(f" └── Kinetic Tremor Footprint  : {report['estimated_oscillation_hz']} Hz Frequency Component")
+            print(f" └── Low-velocity share       : {report['hesitation_percentage']}% of samples")
+            print(f" └── Oscillation estimate     : {report['estimated_oscillation_hz']} Hz")
             print(f" └── Mean Stylus Pressure      : {report['mean_pressure']} units (Variance: {report['pressure_variance']})")
             
-            if 4.0 <= report['estimated_oscillation_hz'] <= 6.5:
-                print(" ⚠️  [SCREENING FLAG] Velocity cadence aligns with rest/action tremor ranges (4-6Hz). Follow-up advised.")
-            elif report['hesitation_percentage'] > 25.0:
-                print(" ⚠️  [SCREENING FLAG] High bradykinesia index/micro-hesitation ratio detected.")
-            else:
-                print(" ✅  [SCREENING SUCCESS] Kinematic continuity falls within standard healthy baseline limits.")
+            # Descriptive only: these numbers describe this recording.
+            # They are not a screening result and must not be read as a
+            # diagnosis or a health judgement about the participant.
+            print(" ℹ️  Descriptive research metrics only - not a medical assessment.")
     print("\n" + "="*60)
 
 if __name__ == "__main__":

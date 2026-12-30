@@ -3,6 +3,7 @@ import subprocess
 import time
 import requests
 import json
+import logging
 import os
 import numpy as np
 import matplotlib.pyplot as plt
@@ -10,6 +11,8 @@ from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
                                QPushButton, QLabel, QLineEdit, QTextEdit, QMessageBox, QFrame)
 from PySide6.QtCore import QProcess, Qt
 from PySide6.QtGui import QFont
+
+logger = logging.getLogger(__name__)
 
 class NeuroSketchMasterDashboard(QWidget):
     def __init__(self):
@@ -19,10 +22,10 @@ class NeuroSketchMasterDashboard(QWidget):
         self.start_backend_server()
 
     def initUI(self):
-        self.setWindowTitle("NeuroSketch AI - Clinical Master Dashboard")
+        self.setWindowTitle("NeuroSketch AI - Research Dashboard (prototype)")
         self.setGeometry(100, 100, 850, 650)
 
-        # Clinical Slate Theme Stylesheet
+        # Slate theme stylesheet
         self.setStyleSheet("""
             QWidget {
                 background-color: #1e293b;
@@ -76,20 +79,20 @@ class NeuroSketchMasterDashboard(QWidget):
         layout.setSpacing(15)
 
         # Header Title
-        title_lbl = QLabel("NEUROSKETCH AI — CLINICAL BATTERY CONFIGURATOR")
+        title_lbl = QLabel("NEUROSKETCH AI - DRAWING TASK CONFIGURATOR")
         title_lbl.setStyleSheet("color: #38bdf8; font-size: 16px; font-weight: bold; letter-spacing: 1px;")
         layout.addWidget(title_lbl)
 
-        # Centralized Patient Input Block
+        # Participant input block
         input_layout = QHBoxLayout()
         self.patient_id_input = QLineEdit()
-        self.patient_id_input.setPlaceholderText("Enter Patient ID (e.g., 2026_05_31_Alvi)")
-        input_layout.addWidget(QLabel("Patient ID / Target File:"))
+        self.patient_id_input.setPlaceholderText("Enter pseudonymous participant ID (e.g., 2026_05_31_P01)")
+        input_layout.addWidget(QLabel("Participant ID:"))
         input_layout.addWidget(self.patient_id_input)
         layout.addLayout(input_layout)
 
-        # Unified Assessment Executon Button
-        self.run_btn = QPushButton("🚀 START FULL 3-PART CLINICAL ASSESSMENT")
+        # Unified task execution button
+        self.run_btn = QPushButton("🚀 START 3-PART DRAWING TASK SET")
         self.run_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.run_btn.clicked.connect(self.execute_clinical_pipeline)
         layout.addWidget(self.run_btn)
@@ -97,8 +100,8 @@ class NeuroSketchMasterDashboard(QWidget):
         # Output Log Monitor Component
         self.console_output = QTextEdit()
         self.console_output.setReadOnly(True)
-        self.console_output.setPlaceholderText("Real-time clinical metrics pipeline logging stream...")
-        layout.addWidget(QLabel("Biomarker Analytics Engine Logs:"))
+        self.console_output.setPlaceholderText("Descriptive movement-feature log...")
+        layout.addWidget(QLabel("Analytics log:"))
         layout.addWidget(self.console_output)
 
         # --- AUTHOR SEPARATOR AND ATTRIBUTION LABEL ---
@@ -108,7 +111,7 @@ class NeuroSketchMasterDashboard(QWidget):
         divider.setStyleSheet("background-color: #334155; max-height: 1px; border: none;")
         layout.addWidget(divider)
 
-        author_label = QLabel("System Architecture & Algorithms Designed by: Syad Mehedi Hasan Alvi Research Framework")
+        author_label = QLabel("NeuroSketch AI research prototype - not a medical device - Syad Mehedi Hasan Alvi")
         author_label.setStyleSheet("font-size: 11px; color: #64748b; font-weight: normal; font-style: italic;")
         author_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(author_label)
@@ -133,17 +136,18 @@ class NeuroSketchMasterDashboard(QWidget):
                 self.backend_process.start("mvn", ["spring-boot:run"])
 
             self.console_output.append("✅ Microservice Data Bridge established successfully.\n")
-        except Exception as e:
-            self.console_output.append(f"⚠️ Automated system boot bypassed: {str(e)}.")
+        except (OSError, RuntimeError) as e:
+            logger.warning("Could not start backend process: %s", e)
+            self.console_output.append(f"⚠️ Could not start backend automatically: {e}. Start it manually (see README).")
 
     def execute_clinical_pipeline(self):
         patient_id = self.patient_id_input.text().strip()
         if not patient_id:
-            QMessageBox.warning(self, "Validation Warning", "A valid Patient Profile Identifer is mandatory.")
+            QMessageBox.warning(self, "Validation Warning", "A pseudonymous participant ID is required.")
             return
 
         self.console_output.clear()
-        self.console_output.append(f"▶️ Initializing full dynamic diagnostic battery for: {patient_id}")
+        self.console_output.append(f"▶️ Starting 3-part drawing task set for participant: {patient_id}")
 
         shapes = ["SPIRAL", "SQUARE", "TRIANGLE"]
 
@@ -157,7 +161,7 @@ class NeuroSketchMasterDashboard(QWidget):
             QApplication.processEvents()
             time.sleep(0.4)
 
-        self.console_output.append("\n📥 All profiles extracted. Fetching server database records...")
+        self.console_output.append("\n📥 Tasks finished. Fetching saved sessions from the backend...")
         QApplication.processEvents()
         self.fetch_and_analyze_all(patient_id)
 
@@ -176,11 +180,11 @@ class NeuroSketchMasterDashboard(QWidget):
                     elif "TRIANGLE" in p_id: latest_runs["TRIANGLE"] = s
 
             all_chart_data = {}
-            self.console_output.append("\n" + "="*50 + "\n          FINAL QUANTITATIVE BIOMARKER REPORT\n" + "="*50)
+            self.console_output.append("\n" + "="*50 + "\n   DESCRIPTIVE MOVEMENT FEATURES (RESEARCH ONLY)\n" + "="*50)
 
             for shape, session_data in latest_runs.items():
                 if not session_data:
-                    self.console_output.append(f"⚠️ Record Missing: Patient skipped or closed out {shape} task prematurely.")
+                    self.console_output.append(f"⚠️ Record missing: no saved {shape} session found for this participant.")
                     continue
 
                 raw_data = session_data.get("rawKinematicData", "[]")
@@ -204,12 +208,15 @@ class NeuroSketchMasterDashboard(QWidget):
                 hes_pct = (hesitations / len(points)) * 100 if points else 0
                 # ------------------------------------------
 
-                status = "⚠️ RIGIDITY / BRADYKINESIA ALERT" if hes_pct > 22.0 else "✅ KINEMATIC CONTINUITY STABLE"
+                # Descriptive only - not a health judgement.
+                status = ("higher low-velocity share in this recording"
+                          if hes_pct > 22.0 else
+                          "lower low-velocity share in this recording")
 
                 self.console_output.append(f"\n[ {shape} KINETIC ANALYTICS ]")
-                self.console_output.append(f"  └── Complete Assessment Window: {total_time:.3f} sec")
+                self.console_output.append(f"  └── Recording duration       : {total_time:.3f} sec")
                 self.console_output.append(f"  └── Integrated Stylus Load   : {mean_p:.4f} bar/units")
-                self.console_output.append(f"  └── Dynamic Hesitation Index : {hes_pct:.2f}% -> {status}")
+                self.console_output.append(f"  └── Low-velocity share       : {hes_pct:.2f}% -> {status}")
 
                 all_chart_data[shape] = {
                     "time": total_time,
@@ -220,8 +227,9 @@ class NeuroSketchMasterDashboard(QWidget):
             self.console_output.append("\n📊 Generating high-fidelity visual analysis matrices...")
             self.render_diagnostic_plot(all_chart_data)
 
-        except Exception as e:
-            self.console_output.append(f"❌ Core API Link Interrupted: {str(e)}\nEnsure Spring Boot backend is active and accepts HTTP POST mappings.")
+        except (requests.RequestException, ValueError, TypeError, KeyError) as e:
+            logger.warning("Failed fetching/analysing sessions: %s", e)
+            self.console_output.append(f"❌ Could not fetch sessions from backend: {e}\nEnsure the Spring Boot backend is running on port 8080.")
 
     def render_diagnostic_plot(self, all_chart_data):
         if not all_chart_data:
@@ -229,7 +237,7 @@ class NeuroSketchMasterDashboard(QWidget):
 
         plt.style.use('dark_background')
         fig, axes = plt.subplots(len(all_chart_data), 1, figsize=(11, 8), sharex=False)
-        fig.suptitle('NeuroSketch AI - Enterprise Multi-Panel Wave Analysis', fontsize=13, fontweight='bold', color='#38bdf8')
+        fig.suptitle('NeuroSketch AI - Velocity and Pressure Waveforms (research prototype)', fontsize=13, fontweight='bold', color='#38bdf8')
 
         if len(all_chart_data) == 1:
             axes = [axes]

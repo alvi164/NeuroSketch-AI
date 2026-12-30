@@ -1,20 +1,26 @@
-import requests
-from collections import defaultdict
 import json
-import numpy as np
+import logging
+import sys
+from collections import defaultdict
 
-# 1. Fetch live metrics from your running Spring Boot backend
+import numpy as np
+import requests
+
+logger = logging.getLogger(__name__)
+
+# 1. Fetch sessions from the running local Spring Boot backend
 SERVER_URL = "http://localhost:8080/api/v1/assessment/sessions"
 
 try:
-    response = requests.get(SERVER_URL)
+    response = requests.get(SERVER_URL, timeout=5)
     response.raise_for_status()
     sessions = response.json()
-except Exception as e:
-    print(f"❌ Error communicating with Spring Boot Server: {e}")
-    exit()
+except requests.RequestException as e:
+    logger.warning("Error communicating with Spring Boot server: %s", e)
+    print(f"❌ Error communicating with Spring Boot server: {e}")
+    sys.exit(1)
 
-# 2. Group sessions by core Patient ID (stripping drawing type suffixes)
+# 2. Group sessions by participant id (stripping drawing-task suffixes)
 patient_vault = defaultdict(list)
 
 for session in sessions:
@@ -32,8 +38,10 @@ for session in sessions:
         
     try:
         points = json.loads(raw_data) if isinstance(raw_data, str) else raw_data
-    except Exception:
-        continue # Skip if JSON string inside the DB is broken
+    except (json.JSONDecodeError, TypeError) as e:
+        # Documented skip: one malformed row should not stop the report.
+        logger.warning("Skipping session for %s: malformed JSON (%s)", raw_id, e)
+        continue
         
     patient_vault[clean_patient_id].append({
         "profile": test_profile,
@@ -42,11 +50,11 @@ for session in sessions:
 
 # 3. Compute metrics and generate the aggregate log summary
 print("=" * 70)
-print("             NEUROSKETCH CLINICAL MULTI-SESSION LOG REPORT           ")
+print("        NEUROSKETCH MULTI-SESSION LOG REPORT (RESEARCH PROTOTYPE)      ")
 print("=" * 70)
 
 for patient, records in patient_vault.items():
-    print(f"\n👤 PATIENT FILE: {patient}")
+    print(f"\n👤 PARTICIPANT: {patient}")
     print(f"└── Total Completed Tasks: {len(records)} test vectors logged")
     
     for record in records:
@@ -62,7 +70,7 @@ for patient, records in patient_vault.items():
         dts = [p.get("dt", 0.0) for p in points if "dt" in p]
         velocities = [p.get("velocity", 0.0) for p in points if "velocity" in p]
         
-        # Clinical Calculations
+        # Descriptive summary statistics
         mean_p = np.mean(pressures) if pressures else 0.0
         var_p = np.var(pressures) if pressures else 0.0
         total_time = sum(dts)
@@ -76,12 +84,15 @@ for patient, records in patient_vault.items():
                 hesitation_points += 1
         
         hes_pct = (hesitation_points / len(points)) * 100 if points else 0.0
-        status_flag = "⚠️  RISK ALERT" if hes_pct > 30.0 else "✅  HEALTHY BASELINE"
+        # Descriptive only - not a health judgement about the participant.
+        status_flag = ("higher low-velocity share in this recording"
+                       if hes_pct > 30.0 else
+                       "lower low-velocity share in this recording")
         
         print(f"    ├── [{profile:8}] Metrics Profile:")
         print(f"    │   ├── Total Task Duration: {total_time:.3f} sec")
         print(f"    │   ├── Mean Kinematic Force: {mean_p:.4f} units (Var: {var_p:.5f})")
-        print(f"    │   ├── Motor Planning Hesitation: {hes_pct:.2f}% of test runtime")
-        print(f"    │   └── Diagnostic Threshold Status: {status_flag}")
+        print(f"    │   ├── Low-velocity share: {hes_pct:.2f}% of samples")
+        print(f"    │   └── Descriptive note: {status_flag}")
         print(f"    │")
     print("─" * 60)

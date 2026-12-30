@@ -1,0 +1,30 @@
+# IDE / editor
+.idea/
+*.iml
+.vscode/
+
+# Java / Maven
+target/
+*.class
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Local runtime data (H2 file database created by the backend)
+neuro-backend/data/
+data/
+*.mv.db
+*.trace.db
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Local environment / secrets
+.env
+.env.*
+!.env.example
