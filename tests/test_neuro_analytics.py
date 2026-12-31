@@ -40,10 +40,15 @@ def test_lowpass_filter_keeps_constant_signal_roughly_constant():
 
 
 def test_lowpass_filter_attenuates_high_frequency_oscillation():
-    # Alternating +/-1 at fs=100 Hz is far above the 12 Hz cutoff.
+    # Alternating +/-1 at fs=100 Hz is far above the 12 Hz cutoff, so the
+    # filtered signal should be driven to ~0. filtfilt has an unavoidable
+    # edge transient in the first/last few samples (its padding extension
+    # cannot represent a Nyquist-rate alternation), so attenuation is
+    # asserted on the settled interior, plus overall mean amplitude.
     data = np.array([1.0, -1.0] * 100)
     result = lowpass_filter(data, cutoff=12.0, fs=100.0)
-    assert np.max(np.abs(result)) < 0.5
+    assert np.max(np.abs(result[20:-20])) < 0.05
+    assert np.mean(np.abs(result)) < 0.1
 
 
 def test_extract_features_for_steady_movement():

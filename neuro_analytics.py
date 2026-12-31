@@ -36,7 +36,11 @@ def lowpass_filter(data, cutoff=15.0, fs=200.0, order=2):
         if normal_cutoff >= 1.0 or normal_cutoff <= 0:
             normal_cutoff = 0.99
         b, a = butter(order, normal_cutoff, btype='low', analog=False)
-        return filtfilt(b, a, data, padlen=min(len(data)-1, 3))
+        # Use scipy's default padding length (3 * filter length) so the
+        # edge transient settles as quickly as possible, capped so short
+        # inputs still satisfy filtfilt's len(data) > padlen requirement.
+        padlen = min(len(data) - 1, 3 * max(len(a), len(b)))
+        return filtfilt(b, a, data, padlen=padlen)
     except (ValueError, TypeError) as e:
         # Documented fallback: if the filter cannot be applied (for example
         # an invalid cutoff for the sampling rate), return the raw data so
