@@ -1,119 +1,151 @@
+# NeuroSketch AI
 
-# NeuroSketch AI — Clinical Kinematic Assessment Framework
+A research prototype that records stylus drawing movements (position,
+pressure and timing) for three drawing tasks — spiral, square and triangle —
+stores each session in a local Spring Boot backend, and computes descriptive
+summary features such as low-velocity share, an oscillation-frequency
+estimate, and mean stylus pressure.
 
-NeuroSketch AI is an advanced, quantitative kinematic telemetry framework designed for neuro-motor function screening and clinical handwriting analysis. Optimized specifically for high-resolution graphics tablets (such as the Huion HS611), the application records real-time drawing paths to extract clinical biomarkers, including velocity cadence, tremor signatures, and force distribution indices.
+> **Not a medical device.** NeuroSketch AI is a student/research prototype.
+> It has not been clinically validated, it does not diagnose, screen for, or
+> monitor any condition, and its numbers must not be used to make health
+> decisions about any person. The features it computes only describe the
+> recorded drawing. Use pseudonymous participant ids, never real patient
+> identifiers.
 
-This platform bridges a high-performance Spring Boot data repository with an interactive PySide6 graphical interface to classify kinetic indicators associated with bradykinesia, rigidity, and motor micro-corrections.
+## Architecture
 
-## 💻 Project Architecture & Layout
-
-The project is structured as a unified monorepo divided into a decoupled Spring Boot backend and a Python analytics pipeline:
-
-```text
-NeuroSketch AI/
-├── neuro-backend/                  # Core Spring Boot REST API
-│   ├── src/
-│   │   └── main/
-│   │       ├── java/
-│   │       │   └── com/neurosketch/backend/
-│   │       │       ├── BackendApplication.java
-│   │       │       ├── controller/
-│   │       │       │   └── SessionController.java
-│   │       │       ├── model/
-│   │       │       │   └── DrawingSession.java
-│   │       │       └── repository/
-│   │       │           └── DrawingSessionRepository.java
-│   │       └── resources/
-│   └── pom.xml
-├── main_dashboard.py               # PySide6 Clinical Master Dashboard
-├── neuro_analytics.py              # Signal Processing & Feature Extraction Engine
-├── neuro_capture.py                # Digital Stylus Telemetry Capture Pipeline
-├── neuro_visualizer.py             # Dual-Panel Signal Waveform Visualizer
-└── process_patient_logs.py         # Log Preprocessing Utility
-
+```mermaid
+flowchart LR
+    subgraph Desktop["Python desktop (PySide6)"]
+        DASH["main_dashboard.py<br/>task launcher + feature log"]
+        CAP["neuro_capture.py<br/>stylus capture canvas"]
+        ANA["neuro_analytics.py<br/>Butterworth filter + features"]
+        VIZ["neuro_visualizer.py<br/>waveform plots"]
+    end
+    subgraph Backend["Spring Boot backend (Java 17)"]
+        API["SessionController<br/>/api/v1/assessment/sessions"]
+        DB[("H2 file database<br/>./data/neurodb")]
+    end
+    DASH -->|"launches per task"| CAP
+    CAP -->|"POST session JSON"| API
+    DASH -->|"GET sessions"| API
+    ANA -->|"GET sessions"| API
+    VIZ -->|"GET sessions"| API
+    API --> DB
 ```
 
----
+| Path | What it is |
+|---|---|
+| `main_dashboard.py` | PySide6 dashboard; launches the three capture tasks and shows descriptive features and plots. It also tries to start the backend with Maven. |
+| `neuro_capture.py` | Capture window for one task (spiral, square or triangle); records x, y, pressure, dt and velocity, then POSTs the session. |
+| `neuro_analytics.py` | Second-order Butterworth low-pass filter (12 Hz cutoff) plus descriptive feature extraction. |
+| `neuro_visualizer.py` | Pressure and velocity waveform plots for one stored session. |
+| `process_patient_logs.py` | Groups stored sessions by participant id and prints a summary report. |
+| `neuro-backend/` | Spring Boot 3.5 REST API (Java 17, Spring Data JPA, H2) that stores drawing sessions. |
+| `tests/` | Python unit tests using synthetic data only. |
 
-## 🚀 Key Features
+Note on naming: the API and stored data still use the field name
+`patientId` for compatibility with existing clients and databases. Treat it
+as a pseudonymous participant id.
 
-* **3-Part Clinical Battery:** Standardized evaluation templates including **Spiral**, **Square**, and **Triangle** trace tasks.
-* **Real-time Stylus Telemetry:** Captures absolute coordinates $(X, Y)$, high-fidelity stylus pressure tracking, and precise delta-time ($\Delta t$) intervals.
-* **Advanced Signal Processing:** Integrates a second-order low-pass Butterworth filter ($12\text{ Hz}$ cutoff frequency) to isolate physiological tremors from mechanical noise.
-* **Biomarker Quantitator:** Automatically calculates mean velocity, instantaneous acceleration, continuous jerk cost metrics, and dynamic hesitation thresholds.
-* **Decoupled Local Engine:** Stores patient profiles and raw coordinate timelines securely via a managed local microservice framework.
+## Prerequisites
 
----
+- JDK 17 and Maven 3.9+ on `PATH` (this repository does not ship a Maven
+  wrapper yet, so `mvnw` commands will not work).
+- Python 3.10+.
+- Optional: a graphics tablet with stylus pressure support (developed with a
+  Huion HS611). A mouse also works, with a fixed synthetic pressure value.
 
-## 🛠️ Tech Stack & Dependencies
+## Run it
 
-### Backend Core
-
-* **Language & Runtime:** Java 17
-* **Framework:** Spring Boot 3.x
-* **Database Integration:** Spring Data JPA + H2 Embedded Database
-* **Build Automation:** Maven Wrapper (`mvnw`)
-
-### Frontend Analytics
-
-* **Language:** Python 3.10+
-* **GUI Framework:** PySide6 (Qt for Python)
-* **Data Processing:** NumPy, SciPy (Signal processing modules)
-* **Data Visualization:** Matplotlib (Interactive UI multi-panel figures)
-
----
-
-## ⚙️ Installation & Setup
-
-### 1. Prerequisites
-
-Ensure you have **Java 17 (JDK 17)** and **Python 3.10+** installed on your operating system and mapped to your system environmental variables (`PATH`).
-
-### 2. Setting Up the Backend Core
-
-Open your terminal window, navigate into the core directory, and boot the Spring Boot server instance using the automated wrapper file:
-
-```cmd
-cd "NeuroSketch AI/neuro-backend"
-mvnw.cmd spring-boot:run
-
-```
-
-*Leave this terminal panel operational. The core service exposes its endpoints on local port `8080` once initial verification concludes.*
-
-### 3. Setting Up the Frontend Dashboard
-
-Open a secondary terminal panel to provision and trigger the desktop environment:
+### 1. Backend
 
 ```bash
-cd "NeuroSketch AI"
-pip install -r requirements.txt
-python main_dashboard.py
-
+cd neuro-backend
+mvn spring-boot:run
 ```
 
----
+The API listens on `http://localhost:8080`. Sessions are stored in an H2
+file database under `neuro-backend/data/` (created on first run, gitignored).
 
-## 📊 Operational Guide
+Configuration is via environment variables, with local-development defaults
+in `neuro-backend/src/main/resources/application.properties`:
 
-1. **Patient Registration:** Launch the `main_dashboard.py` window interface and provide a standardized clinical tracking file sequence inside the **Patient ID** prompt field.
-2. **Assessment Execution:** Click **Start Full 3-Part Clinical Assessment**. The interface sequentially loads your specialized canvas tracking loops for the Spiral, Square, and Triangle executions.
-3. **Biomarker Reporting:** Upon closing the target drawing window panels, the engine fetches data coordinates from the repository, prints calculated metric matrices directly inside the central logs interface, and pops up interactive dual-panel waveform charts.
+| Variable | Default | Notes |
+|---|---|---|
+| `SERVER_PORT` | `8080` | HTTP port. |
+| `DB_URL` | `jdbc:h2:file:./data/neurodb;...` | H2 JDBC URL. |
+| `DB_USERNAME` | `sa` | Database user. |
+| `DB_PASSWORD` | *(empty)* | Set this before storing anything real. Changing it does not change the password of an already-created H2 file. |
+| `DDL_AUTO` | `update` | There are no migrations yet, so `update` keeps a fresh run working. Switch to `validate` once migrations exist. |
+| `H2_CONSOLE_ENABLED` | `false` | The H2 web console is off by default. Enable only for local debugging. |
+| `JPA_SHOW_SQL` | `false` | SQL logging. |
 
----
+There is no authentication yet: keep the backend on localhost and do not
+expose it, or the H2 console, to a network.
 
-## 🔬 Calibration Notes
+### 2. Desktop dashboard
 
-The system utilizes adaptive metric filters customized to prevent false positive flags during deliberate drawing tasks:
+From the repository root, in a second terminal:
 
-* **Geometric Pauses:** Geometric thresholds adapt automatically to expect localized slowing events at the sharp corners of Square (**38%**) and Triangle (**42%**) executions.
-* **Micro-Braking Corrections:** Uses a default `HESITATION_RATIO` value of **0.10** to filter target pen lifts and deliberate speed shifts safely.
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python main_dashboard.py
+```
 
----
+Enter a pseudonymous participant id and start the 3-part drawing task set.
+The dashboard tries to start the backend itself via Maven; if that fails,
+start the backend manually as above and run the dashboard again.
 
-## 👥 Credits & Framework
+### 3. Standalone analysis scripts
 
-Developed under the **Syad Alvi Research Framework**.
+With the backend running:
 
-* **Lead System Architect & Algorithm Development:** Syad Mehedi Hasan Alvi
-* **Primary Repository Maintainer:** Alvi (`alvi164`)
+```bash
+python neuro_analytics.py          # descriptive features for all sessions
+python process_patient_logs.py     # summary grouped by participant
+python neuro_visualizer.py 14      # waveforms for session id 14
+```
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest tests/ -q
+
+cd neuro-backend
+mvn test
+```
+
+The Python tests use synthetic signals only. The backend tests run against
+an in-memory H2 database and cover context startup plus a session
+save/list round-trip.
+
+## Limitations
+
+- Research prototype only: no clinical validation, no diagnostic claims,
+  and the feature thresholds in the scripts are descriptive cut-offs chosen
+  during development, not validated reference ranges.
+- No authentication or authorization; localhost use only. CORS is limited
+  to local origins.
+- H2 file storage with `ddl-auto=update` and no migrations; not suitable
+  for shared or production data.
+- The `patientId` field name and several internal function names predate
+  the participant-id wording and are kept for compatibility.
+- Sampling rate is inferred from recorded `dt` values, so feature quality
+  depends on the tablet, driver and OS event delivery.
+- Mouse input reports a fixed pressure value, so pressure features are
+  only meaningful with a real stylus.
+- The repository history still contains committed `.idea/` files and a
+  `neuro-backend/target/` build directory from before `.gitignore` existed.
+  Removing them needs a separate cleanup commit (`git rm -r --cached`).
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+Developed by Syad Mehedi Hasan Alvi (`alvi164`).

@@ -2,14 +2,18 @@ import sys
 import time
 import math
 import json
+import logging
+
 import requests
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
                                QPushButton, QLabel, QFrame, QSplitter, QSizePolicy)
 from PySide6.QtGui import QPainter, QPen, QTabletEvent, QMouseEvent, QColor
 from PySide6.QtCore import Qt, QPointF
 
+logger = logging.getLogger(__name__)
+
 class ShapeReferenceWidget(QFrame):
-    """Generates an expanded geometric baseline template for real-time patient targeting."""
+    """Draws the geometric reference template for a drawing task."""
     def __init__(self, shape_type):
         super().__init__()
         self.shape_type = shape_type
@@ -139,7 +143,7 @@ class NeuroCaptureApp(QMainWindow):
         self.patient_id = patient_id
         self.shape_type = shape_type
 
-        self.setWindowTitle(f"Clinical Capture Pad — Active Module: {self.shape_type}")
+        self.setWindowTitle(f"NeuroSketch Capture Pad - Task: {self.shape_type}")
 
         main_central_widget = QWidget()
         main_central_widget.setStyleSheet("background-color: #0f172a;")
@@ -147,8 +151,8 @@ class NeuroCaptureApp(QMainWindow):
         main_layout.setContentsMargins(15, 15, 15, 10)
         main_layout.setSpacing(12)
 
-        # Clinical Header Context Bar
-        header = QLabel(f"🧬 PATIENT IDENTIFIER: {self.patient_id}    |    🎯 ASSIGNED TASK EVALUATION: {self.shape_type}")
+        # Header context bar
+        header = QLabel(f"PARTICIPANT ID: {self.patient_id}    |    DRAWING TASK: {self.shape_type}")
         header.setStyleSheet("font-size: 13px; font-weight: bold; padding: 8px; background-color: #1e293b; border: 1px solid #334155; color: #cbd5e1; border-radius: 4px;")
         header.setMaximumHeight(40)
         main_layout.addWidget(header)
@@ -172,7 +176,7 @@ class NeuroCaptureApp(QMainWindow):
         right_container = QWidget()
         right_layout = QVBoxLayout(right_container)
         right_layout.setContentsMargins(0, 0, 0, 0)
-        draw_label = QLabel("PATIENT CAPTURE WORKSPACE ZONE")
+        draw_label = QLabel("DRAWING WORKSPACE")
         draw_label.setStyleSheet("color: #0284c7; font-size: 11px; font-weight: bold;")
         right_layout.addWidget(draw_label)
         self.canvas = IsolatedDrawingCanvas()
@@ -184,7 +188,7 @@ class NeuroCaptureApp(QMainWindow):
         main_layout.addWidget(self.splitter, stretch=1)
 
         # Task Submission Stream Triggers
-        self.submit_btn = QPushButton(f"💾 TRANSMIT & COMPLETE {self.shape_type} ASSESSMENT TASK")
+        self.submit_btn = QPushButton(f"💾 SAVE & COMPLETE {self.shape_type} DRAWING TASK")
         self.submit_btn.setStyleSheet("""
             QPushButton {
                 font-size: 14px; font-weight: bold; padding: 12px; 
@@ -205,7 +209,7 @@ class NeuroCaptureApp(QMainWindow):
         divider.setStyleSheet("background-color: #334155; max-height: 1px; border: none;")
         main_layout.addWidget(divider)
 
-        author_label = QLabel("System Architecture & Algorithms Designed by: Engineer Syada & Patient Alvi Research Framework")
+        author_label = QLabel("NeuroSketch AI research prototype - Syad Mehedi Hasan Alvi")
         author_label.setStyleSheet("font-size: 11px; color: #475569; font-weight: normal; font-style: italic;")
         author_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         main_layout.addWidget(author_label)
@@ -224,8 +228,10 @@ class NeuroCaptureApp(QMainWindow):
             response = requests.post(SERVER_URL, json=payload, headers={"Content-Type": "application/json"}, timeout=5)
             response.raise_for_status()
             print(f"Data package pushed successfully for mapping: {self.shape_type}.")
-        except Exception as e:
-            print(f"Network error payload push failed: {e}")
+        except requests.RequestException as e:
+            logger.warning("Failed to save %s session to backend: %s",
+                           self.shape_type, e)
+            print(f"Network error: could not save session: {e}")
 
         self.close()
 
